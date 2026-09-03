@@ -3,6 +3,7 @@ import {
   DocumentIcon,
   EmailIcon,
   CollectionIcon,
+  HashtagIcon,
   WarningIcon,
 } from "outline-icons";
 import type { Node } from "prosemirror-model";
@@ -32,6 +33,7 @@ import {
   type JSONValue,
   type UnfurlResponse,
 } from "../../types";
+import { isSectionMention } from "../lib/mention";
 import { cn } from "../styles/utils";
 import type { ComponentProps } from "../types";
 import lazyWithRetry from "../../utils/lazyWithRetry";
@@ -130,6 +132,7 @@ export const MentionDocument = observer(function MentionDocument_(
   const doc = documents.get(node.attrs.modelId);
   const modelId = node.attrs.modelId;
   const anchorId = node.attrs.anchorId;
+  const label = node.attrs.label;
   const isCard = node.attrs.display === MentionDisplay.Card;
   const { className, unfurl, ...attrs } = getAttributesFromNode(
     node,
@@ -159,12 +162,14 @@ export const MentionDocument = observer(function MentionDocument_(
   }, [unfurlUrl, unfurls]);
 
   const documentPath = sharePath(doc?.path ?? `/doc/${node.attrs.modelId}`);
-  const icon = doc?.icon ? (
+  const icon = isSectionMention({ anchorId, label }) ? (
+    <HashtagIcon size={18} />
+  ) : doc?.icon ? (
     <Icon value={doc.icon} initial={doc.initial} color={doc.color} size={18} />
   ) : (
     <DocumentIcon size={18} />
   );
-  const title = doc?.title || node.attrs.label;
+  const title = anchorId ? label : doc?.title || label;
 
   if (isCard) {
     const documentUnfurl = unfurlUrl ? unfurls.get(unfurlUrl)?.data : undefined;
