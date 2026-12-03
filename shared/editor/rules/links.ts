@@ -20,41 +20,61 @@ function isLinkClose(token: Token) {
 }
 
 function isInStorage(href: string | null) {
-  const origin = originOf(href);
-  return !!origin && storageOrigins().includes(origin);
+  const url = parseUrl(href);
+  if (!url) {
+    return false;
+  }
+
+  const origin = originOf(url);
+  const bucket = env.AWS_S3_UPLOAD_BUCKET_NAME;
+  const { bucketOrigins, endpointOrigin } = storageOrigins();
+  return (
+    bucketOrigins.includes(origin) ||
+    (!!bucket &&
+      origin === endpointOrigin &&
+      url.pathname.startsWith(`/${bucket}/`))
+  );
 }
 
+// INFO: fc 03dec26 server/middlewares/csp.ts getBucketOrigins derives the same origins for the CSP, so change both together
 function storageOrigins() {
-  const origins: string[] = [];
-  const accelerateOrigin = originOf(env.AWS_S3_ACCELERATE_URL);
-  if (accelerateOrigin) {
-    origins.push(accelerateOrigin);
+  const bucketOrigins: string[] = [];
+  let endpointOrigin: string | undefined;
+
+  const accelerateUrl = parseUrl(env.AWS_S3_ACCELERATE_URL);
+  if (accelerateUrl) {
+    bucketOrigins.push(originOf(accelerateUrl));
   }
 
-  const bucketOrigin = originOf(env.AWS_S3_UPLOAD_BUCKET_URL);
-  if (bucketOrigin) {
-    const { protocol, host } = new URL(bucketOrigin);
-    const bucket = env.AWS_S3_UPLOAD_BUCKET_NAME;
-    const endpointHost =
-      bucket && host.startsWith(`${bucket}.`)
-        ? host.substring(bucket.length + 1)
-        : host;
-    origins.push(bucketOrigin, `${protocol}//${endpointHost}`);
+  const bucketUrl = parseUrl(env.AWS_S3_UPLOAD_BUCKET_URL);
+  const bucket = env.AWS_S3_UPLOAD_BUCKET_NAME?.toLowerCase();
+  if (bucketUrl && bucket) {
+    const { protocol, host } = bucketUrl;
+    const isVirtualHost = host.startsWith(`${bucket}.`);
+    const endpointHost = isVirtualHost
+      ? host.substring(bucket.length + 1)
+      : host;
+    endpointOrigin = `${protocol}//${endpointHost}`;
 
-    if (bucket && !isPathStyle()) {
-      origins.push(`${protocol}//${bucket}.${endpointHost}`);
+    if (isVirtualHost || !isPathStyle()) {
+      bucketOrigins.push(`${protocol}//${bucket}.${endpointHost}`);
     }
+  } else if (bucketUrl) {
+    bucketOrigins.push(originOf(bucketUrl));
   }
 
-  return origins;
+  return { bucketOrigins, endpointOrigin };
 }
 
-function originOf(url: string | null | undefined) {
+function parseUrl(url: string | null | undefined) {
   if (!url || !isUrl(url, { requireHostname: true })) {
     return undefined;
   }
 
-  const { protocol, host } = new URL(url);
+  return new URL(url);
+}
+
+function originOf({ protocol, host }: URL) {
   return `${protocol}//${host}`;
 }
 

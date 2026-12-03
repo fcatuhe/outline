@@ -167,6 +167,76 @@ describe("signed storage links", () => {
     );
   });
 
+  it("keeps a signed link into another bucket on the endpoint as a link without path style", () => {
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL:
+        "https://my-bucket.s3.eu-central-1.amazonaws.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "my-bucket",
+      AWS_S3_FORCE_PATH_STYLE: "false",
+    });
+
+    expectLink(
+      "https://s3.eu-central-1.amazonaws.com/attacker-bucket/clip.mp4?X-Amz-Signature=a"
+    );
+    expectLink(
+      "https://s3.eu-central-1.amazonaws.com/clip.mp4?X-Amz-Signature=a"
+    );
+    expectAttachment(
+      "https://s3.eu-central-1.amazonaws.com/my-bucket/report.pdf?X-Amz-Signature=a"
+    );
+  });
+
+  it("keeps a signed link into another bucket on the endpoint as a link with path style", () => {
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL: "https://s3.eu-central-1.amazonaws.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "my-bucket",
+    });
+
+    expectLink(
+      "https://s3.eu-central-1.amazonaws.com/attacker-bucket/clip.mp4?X-Amz-Signature=a"
+    );
+    expectLink(
+      "https://s3.eu-central-1.amazonaws.com/clip.mp4?X-Amz-Signature=a"
+    );
+    expectLink(
+      "https://s3.eu-central-1.amazonaws.com/my-bucket-2/clip.mp4?X-Amz-Signature=a"
+    );
+    expectLink(
+      "https://s3.eu-central-1.amazonaws.com/my-bucket/../attacker-bucket/clip.mp4?X-Amz-Signature=a"
+    );
+  });
+
+  it("keeps a signed link into another bucket on the endpoint as a link with an accelerate URL", () => {
+    setStorage({
+      AWS_S3_ACCELERATE_URL: "https://my-bucket.s3-accelerate.amazonaws.com",
+      AWS_S3_UPLOAD_BUCKET_URL: "https://s3.eu-central-1.amazonaws.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "my-bucket",
+      AWS_S3_FORCE_PATH_STYLE: "false",
+    });
+
+    expectLink(
+      "https://s3.eu-central-1.amazonaws.com/attacker-bucket/clip.mp4?X-Amz-Signature=a"
+    );
+    expectAttachment(
+      "https://my-bucket.s3-accelerate.amazonaws.com/report.pdf?X-Amz-Signature=a"
+    );
+  });
+
+  it("matches the bucket host whatever the case of the bucket name", () => {
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL: "https://s3.eu-central-1.amazonaws.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "My-Bucket",
+      AWS_S3_FORCE_PATH_STYLE: "false",
+    });
+
+    expectAttachment(
+      "https://my-bucket.s3.eu-central-1.amazonaws.com/report.pdf?X-Amz-Signature=a"
+    );
+    expectAttachment(
+      "https://s3.eu-central-1.amazonaws.com/My-Bucket/report.pdf?X-Amz-Signature=a"
+    );
+  });
+
   it("matches nothing when the storage URL has no host", () => {
     setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "https://" });
     expectLink("https://evil.test/clip.mp4?X-Amz-Signature=abc");
