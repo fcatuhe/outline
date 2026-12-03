@@ -1,6 +1,7 @@
 import type MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token.mjs";
 import env from "../../env";
+import { isUrl } from "../../utils/urls";
 
 function isParagraph(token: Token) {
   return token.type === "paragraph_open";
@@ -18,6 +19,72 @@ function isLinkClose(token: Token) {
   return token.type === "link_close";
 }
 
+function isInStorage(href: string | null) {
+  const url = parseUrl(href);
+  const storage = ownStorage();
+  if (!url || !storage) {
+    return false;
+  }
+
+  const origin = originOf(url);
+  return (
+    storage.bucketOrigins.includes(origin) ||
+    (origin === storage.endpointOrigin &&
+      url.pathname.startsWith(storage.bucketPrefix))
+  );
+}
+
+// INFO: fc 03dec26 server/middlewares/csp.ts getBucketOrigins builds a similar list, deliberately different on accelerate, path-style parsing, the path check and a missing bucket name
+function ownStorage() {
+  const name = env.AWS_S3_UPLOAD_BUCKET_NAME;
+  if (!name) {
+    return undefined;
+  }
+
+  const bucketOrigins: string[] = [];
+  let endpointOrigin: string | undefined;
+
+  const accelerateUrl = parseUrl(env.AWS_S3_ACCELERATE_URL);
+  if (accelerateUrl) {
+    bucketOrigins.push(originOf(accelerateUrl));
+  }
+
+  const bucketUrl = parseUrl(env.AWS_S3_UPLOAD_BUCKET_URL);
+  if (bucketUrl) {
+    const { protocol, host } = bucketUrl;
+    const label = name.toLowerCase();
+    const isVirtualHost = host.startsWith(`${label}.`);
+    const endpointHost = isVirtualHost
+      ? host.substring(label.length + 1)
+      : host;
+    endpointOrigin = `${protocol}//${endpointHost}`;
+
+    if (isVirtualHost || !isPathStyle()) {
+      bucketOrigins.push(`${protocol}//${label}.${endpointHost}`);
+    }
+  }
+
+  return { bucketOrigins, endpointOrigin, bucketPrefix: `/${name}/` };
+}
+
+function parseUrl(url: string | null | undefined) {
+  if (!url || !isUrl(url, { requireHostname: true })) {
+    return undefined;
+  }
+
+  return new URL(url);
+}
+
+function originOf({ protocol, host }: URL) {
+  return `${protocol}//${host}`;
+}
+
+function isPathStyle() {
+  return !["", "0", "false"].includes(
+    String(env.AWS_S3_FORCE_PATH_STYLE ?? "true")
+  );
+}
+
 function isAttachment(token: Token) {
   const href = token.attrGet("href");
   if (href?.includes("display=link")) {
@@ -30,9 +97,7 @@ function isAttachment(token: Token) {
     href?.startsWith("/api/attachments.redirect") ||
     href?.startsWith("/api/files.get") ||
     href?.startsWith(`${env.URL}/api/files.get`) ||
-    ((href?.startsWith(env.AWS_S3_UPLOAD_BUCKET_URL) ||
-      href?.startsWith(env.AWS_S3_ACCELERATE_URL)) &&
-      href?.includes("X-Amz-Signature"))
+    (isInStorage(href) && href?.includes("X-Amz-Signature"))
   );
 }
 
