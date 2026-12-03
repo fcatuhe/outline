@@ -5,7 +5,7 @@ import { asyncNoop } from "es-toolkit";
 import { uniq } from "es-toolkit/compat";
 import env from "@server/env";
 
-// INFO: fc 03dec26 shared/editor/rules/links.ts storageOrigins derives the same origins for signed links, so change both together
+// INFO: fc 03dec26 shared/editor/rules/links.ts ownStorage builds a similar list, deliberately different on accelerate, path-style parsing, the path check and a missing bucket name
 const getBucketOrigins = (): string[] => {
   if (env.AWS_S3_ACCELERATE_URL) {
     return [new URL(env.AWS_S3_ACCELERATE_URL).origin];

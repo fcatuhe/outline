@@ -21,23 +21,26 @@ function isLinkClose(token: Token) {
 
 function isInStorage(href: string | null) {
   const url = parseUrl(href);
-  if (!url) {
+  const storage = ownStorage();
+  if (!url || !storage) {
     return false;
   }
 
   const origin = originOf(url);
-  const bucket = env.AWS_S3_UPLOAD_BUCKET_NAME;
-  const { bucketOrigins, endpointOrigin } = storageOrigins();
   return (
-    bucketOrigins.includes(origin) ||
-    (!!bucket &&
-      origin === endpointOrigin &&
-      url.pathname.startsWith(`/${bucket}/`))
+    storage.bucketOrigins.includes(origin) ||
+    (origin === storage.endpointOrigin &&
+      url.pathname.startsWith(storage.bucketPrefix))
   );
 }
 
-// INFO: fc 03dec26 server/middlewares/csp.ts getBucketOrigins derives the same origins for the CSP, so change both together
-function storageOrigins() {
+// INFO: fc 03dec26 server/middlewares/csp.ts getBucketOrigins builds a similar list, deliberately different on accelerate, path-style parsing, the path check and a missing bucket name
+function ownStorage() {
+  const name = env.AWS_S3_UPLOAD_BUCKET_NAME;
+  if (!name) {
+    return undefined;
+  }
+
   const bucketOrigins: string[] = [];
   let endpointOrigin: string | undefined;
 
@@ -47,23 +50,21 @@ function storageOrigins() {
   }
 
   const bucketUrl = parseUrl(env.AWS_S3_UPLOAD_BUCKET_URL);
-  const bucket = env.AWS_S3_UPLOAD_BUCKET_NAME?.toLowerCase();
-  if (bucketUrl && bucket) {
+  if (bucketUrl) {
     const { protocol, host } = bucketUrl;
-    const isVirtualHost = host.startsWith(`${bucket}.`);
+    const label = name.toLowerCase();
+    const isVirtualHost = host.startsWith(`${label}.`);
     const endpointHost = isVirtualHost
-      ? host.substring(bucket.length + 1)
+      ? host.substring(label.length + 1)
       : host;
     endpointOrigin = `${protocol}//${endpointHost}`;
 
     if (isVirtualHost || !isPathStyle()) {
-      bucketOrigins.push(`${protocol}//${bucket}.${endpointHost}`);
+      bucketOrigins.push(`${protocol}//${label}.${endpointHost}`);
     }
-  } else if (bucketUrl) {
-    bucketOrigins.push(originOf(bucketUrl));
   }
 
-  return { bucketOrigins, endpointOrigin };
+  return { bucketOrigins, endpointOrigin, bucketPrefix: `/${name}/` };
 }
 
 function parseUrl(url: string | null | undefined) {
