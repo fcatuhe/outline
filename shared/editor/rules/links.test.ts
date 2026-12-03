@@ -11,7 +11,7 @@ const originalEnv = Object.fromEntries(
   storageKeys.map((key) => [key, env[key]])
 );
 
-function setStorage(storage: Record<string, string | undefined>) {
+function setStorage(storage: Record<string, string | boolean | undefined>) {
   for (const key of storageKeys) {
     if (storage[key] === undefined) {
       delete env[key];
@@ -116,6 +116,51 @@ describe("signed storage links", () => {
 
     expectAttachment(
       "https://my-bucket.s3.eu-central-1.amazonaws.com/uploads/report.pdf?X-Amz-Signature=abc"
+    );
+    expectLink(
+      "https://other-bucket.s3.eu-central-1.amazonaws.com/clip.mp4?X-Amz-Signature=abc"
+    );
+  });
+
+  it("converts a signed link on the bucket subdomain when the client gets path style as a boolean", () => {
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL: "https://s3.eu-central-1.amazonaws.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "my-bucket",
+      AWS_S3_FORCE_PATH_STYLE: false,
+    });
+
+    expectAttachment(
+      "https://my-bucket.s3.eu-central-1.amazonaws.com/uploads/report.pdf?X-Amz-Signature=abc"
+    );
+  });
+
+  it("keeps a signed link on the bucket subdomain as a link with path style on by default", () => {
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL: "https://s3.eu-central-1.amazonaws.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "my-bucket",
+    });
+
+    expectAttachment(
+      "https://s3.eu-central-1.amazonaws.com/my-bucket/report.pdf?X-Amz-Signature=abc"
+    );
+    expectLink(
+      "https://my-bucket.s3.eu-central-1.amazonaws.com/clip.mp4?X-Amz-Signature=abc"
+    );
+  });
+
+  it("converts signed links on both forms of a virtual-host bucket URL", () => {
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL:
+        "https://my-bucket.s3.eu-central-1.amazonaws.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "my-bucket",
+      AWS_S3_FORCE_PATH_STYLE: "true",
+    });
+
+    expectAttachment(
+      "https://my-bucket.s3.eu-central-1.amazonaws.com/uploads/report.pdf?X-Amz-Signature=abc"
+    );
+    expectAttachment(
+      "https://s3.eu-central-1.amazonaws.com/my-bucket/report.pdf?X-Amz-Signature=abc"
     );
     expectLink(
       "https://other-bucket.s3.eu-central-1.amazonaws.com/clip.mp4?X-Amz-Signature=abc"
