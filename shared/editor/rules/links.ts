@@ -18,6 +18,14 @@ function isLinkClose(token: Token) {
   return token.type === "link_close";
 }
 
+function isInStorage(href: string | null, storageUrl: string | undefined) {
+  if (!href || !storageUrl) {
+    return false;
+  }
+
+  return href.startsWith(`${storageUrl.replace(/\/+$/, "")}/`);
+}
+
 function isAttachment(token: Token) {
   const href = token.attrGet("href");
   if (href?.includes("display=link")) {
@@ -30,8 +38,8 @@ function isAttachment(token: Token) {
     href?.startsWith("/api/attachments.redirect") ||
     href?.startsWith("/api/files.get") ||
     href?.startsWith(`${env.URL}/api/files.get`) ||
-    ((href?.startsWith(env.AWS_S3_UPLOAD_BUCKET_URL) ||
-      href?.startsWith(env.AWS_S3_ACCELERATE_URL)) &&
+    ((isInStorage(href, env.AWS_S3_UPLOAD_BUCKET_URL) ||
+      isInStorage(href, env.AWS_S3_ACCELERATE_URL)) &&
       href?.includes("X-Amz-Signature"))
   );
 }
