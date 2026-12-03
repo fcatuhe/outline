@@ -1,6 +1,7 @@
 import type MarkdownIt from "markdown-it";
 import type Token from "markdown-it/lib/token.mjs";
 import env from "../../env";
+import { isUrl } from "../../utils/urls";
 
 function isParagraph(token: Token) {
   return token.type === "paragraph_open";
@@ -18,12 +19,49 @@ function isLinkClose(token: Token) {
   return token.type === "link_close";
 }
 
-function isInStorage(href: string | null, storageUrl: string | undefined) {
-  if (!href || !storageUrl) {
-    return false;
+function isInStorage(href: string | null) {
+  const origin = originOf(href);
+  return !!origin && storageOrigins().includes(origin);
+}
+
+function storageOrigins() {
+  const origins: string[] = [];
+  const accelerateOrigin = originOf(env.AWS_S3_ACCELERATE_URL);
+  if (accelerateOrigin) {
+    origins.push(accelerateOrigin);
   }
 
-  return href.startsWith(`${storageUrl.replace(/\/+$/, "")}/`);
+  const bucketOrigin = originOf(env.AWS_S3_UPLOAD_BUCKET_URL);
+  if (bucketOrigin) {
+    const { protocol, host } = new URL(bucketOrigin);
+    const bucket = env.AWS_S3_UPLOAD_BUCKET_NAME;
+    const endpointHost =
+      bucket && host.startsWith(`${bucket}.`)
+        ? host.substring(bucket.length + 1)
+        : host;
+    origins.push(bucketOrigin, `${protocol}//${endpointHost}`);
+
+    if (bucket && !isPathStyle()) {
+      origins.push(`${protocol}//${bucket}.${endpointHost}`);
+    }
+  }
+
+  return origins;
+}
+
+function originOf(url: string | null | undefined) {
+  if (!url || !isUrl(url, { requireHostname: true })) {
+    return undefined;
+  }
+
+  const { protocol, host } = new URL(url);
+  return `${protocol}//${host}`;
+}
+
+function isPathStyle() {
+  return !["", "0", "false"].includes(
+    String(env.AWS_S3_FORCE_PATH_STYLE ?? "true")
+  );
 }
 
 function isAttachment(token: Token) {
@@ -38,9 +76,7 @@ function isAttachment(token: Token) {
     href?.startsWith("/api/attachments.redirect") ||
     href?.startsWith("/api/files.get") ||
     href?.startsWith(`${env.URL}/api/files.get`) ||
-    ((isInStorage(href, env.AWS_S3_UPLOAD_BUCKET_URL) ||
-      isInStorage(href, env.AWS_S3_ACCELERATE_URL)) &&
-      href?.includes("X-Amz-Signature"))
+    (isInStorage(href) && href?.includes("X-Amz-Signature"))
   );
 }
 
