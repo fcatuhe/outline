@@ -63,8 +63,35 @@ describe("signed storage links", () => {
     expectLink("https://evil.test/clip.mp4?X-Amz-Signature=abc");
   });
 
-  it("converts a signed link on the bucket URL to an attachment", () => {
+  it("keeps a signed link on the bucket URL as a link when no bucket name is set", () => {
     setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com" });
+    expectLink("https://bucket.example.com/uploads/clip.mp4?X-Amz-Signature=a");
+
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL: "https://s3.eu-central-1.amazonaws.com",
+    });
+    expectLink(
+      "https://s3.eu-central-1.amazonaws.com/attacker-bucket/clip.mp4?X-Amz-Signature=a"
+    );
+  });
+
+  it("keeps a signed link on the accelerate URL as a link when no bucket name is set", () => {
+    setStorage({
+      AWS_S3_ACCELERATE_URL: "https://accelerate.example.com",
+      AWS_S3_UPLOAD_BUCKET_URL: "https://s3.eu-central-1.amazonaws.com",
+    });
+
+    expectLink("https://accelerate.example.com/clip.mp4?X-Amz-Signature=a");
+    expectLink(
+      "https://s3.eu-central-1.amazonaws.com/attacker-bucket/clip.mp4?X-Amz-Signature=a"
+    );
+  });
+
+  it("converts a signed link on the bucket URL to an attachment", () => {
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "bucket",
+    });
 
     expectAttachment(
       "https://bucket.example.com/uploads/report.pdf?X-Amz-Signature=abc"
@@ -72,7 +99,10 @@ describe("signed storage links", () => {
   });
 
   it("converts a signed link on a bucket URL with a trailing slash", () => {
-    setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com/" });
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com/",
+      AWS_S3_UPLOAD_BUCKET_NAME: "bucket",
+    });
 
     expectAttachment(
       "https://bucket.example.com/uploads/report.pdf?X-Amz-Signature=abc"
@@ -83,7 +113,10 @@ describe("signed storage links", () => {
   });
 
   it("keeps a signed link on a host that extends the bucket URL as a link", () => {
-    setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com" });
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "bucket",
+    });
 
     expectLink(
       "https://bucket.example.com.evil.test/clip.mp4?X-Amz-Signature=abc"
@@ -91,7 +124,10 @@ describe("signed storage links", () => {
   });
 
   it("keeps a signed link whose user info names the bucket host as a link", () => {
-    setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com" });
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "bucket",
+    });
 
     expectLink(
       "https://bucket.example.com@evil.test/clip.mp4?X-Amz-Signature=a"
@@ -99,7 +135,10 @@ describe("signed storage links", () => {
   });
 
   it("converts a signed link on the accelerate URL to an attachment", () => {
-    setStorage({ AWS_S3_ACCELERATE_URL: "https://accelerate.example.com" });
+    setStorage({
+      AWS_S3_ACCELERATE_URL: "https://accelerate.example.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "my-bucket",
+    });
 
     expectAttachment(
       "https://accelerate.example.com/uploads/report.pdf?X-Amz-Signature=abc"
@@ -203,6 +242,12 @@ describe("signed storage links", () => {
     );
     expectLink(
       "https://s3.eu-central-1.amazonaws.com/my-bucket/../attacker-bucket/clip.mp4?X-Amz-Signature=a"
+    );
+    expectLink(
+      "https://s3.eu-central-1.amazonaws.com/my-bucket/%2e%2e/attacker-bucket/clip.mp4?X-Amz-Signature=a"
+    );
+    expectLink(
+      "https://s3.eu-central-1.amazonaws.com//my-bucket/clip.mp4?X-Amz-Signature=a"
     );
   });
 
