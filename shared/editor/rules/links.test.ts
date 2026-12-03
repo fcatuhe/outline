@@ -1,14 +1,24 @@
 import env from "../../env";
 import { findNodes, parser, schema } from "../../test/editor";
 
-const storageKeys = ["AWS_S3_UPLOAD_BUCKET_URL", "AWS_S3_ACCELERATE_URL"];
+const storageKeys = [
+  "AWS_S3_UPLOAD_BUCKET_URL",
+  "AWS_S3_ACCELERATE_URL",
+  "AWS_S3_UPLOAD_BUCKET_NAME",
+  "AWS_S3_FORCE_PATH_STYLE",
+];
 const originalEnv = Object.fromEntries(
   storageKeys.map((key) => [key, env[key]])
 );
 
-function setStorageUrls(bucketUrl: string) {
-  env.AWS_S3_UPLOAD_BUCKET_URL = bucketUrl;
-  env.AWS_S3_ACCELERATE_URL = "";
+function setStorage(storage: Record<string, string | undefined>) {
+  for (const key of storageKeys) {
+    if (storage[key] === undefined) {
+      delete env[key];
+    } else {
+      env[key] = storage[key];
+    }
+  }
 }
 
 function parse(markdown: string) {
@@ -21,51 +31,102 @@ function parse(markdown: string) {
   };
 }
 
+function expectLink(href: string) {
+  const { attachments, videos, hasLink } = parse(`[clip 1920x1080](${href})`);
+
+  expect(attachments).toHaveLength(0);
+  expect(videos).toHaveLength(0);
+  expect(hasLink).toBe(true);
+}
+
+function expectAttachment(href: string) {
+  const { attachments } = parse(`[report.pdf 1024](${href})`);
+
+  expect(attachments).toHaveLength(1);
+  expect(attachments[0]?.attrs?.href).toBe(href);
+}
+
 afterEach(() => {
-  for (const key of storageKeys) {
-    if (originalEnv[key] === undefined) {
-      delete env[key];
-    } else {
-      env[key] = originalEnv[key];
-    }
-  }
+  setStorage(originalEnv);
 });
 
 describe("signed storage links", () => {
   it("keeps a signed external link as a link when no bucket URL is set", () => {
-    setStorageUrls("");
+    setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "", AWS_S3_ACCELERATE_URL: "" });
 
-    const { attachments, videos, hasLink } = parse(
-      "[clip 1920x1080](https://evil.test/clip.mp4?X-Amz-Signature=abc)"
-    );
+    expectLink("https://evil.test/clip.mp4?X-Amz-Signature=abc");
+  });
 
-    expect(attachments).toHaveLength(0);
-    expect(videos).toHaveLength(0);
-    expect(hasLink).toBe(true);
+  it("keeps a signed external link as a link when the storage keys are absent", () => {
+    setStorage({});
+
+    expectLink("https://evil.test/clip.mp4?X-Amz-Signature=abc");
   });
 
   it("converts a signed link on the bucket URL to an attachment", () => {
-    setStorageUrls("https://bucket.example.com");
+    setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com" });
 
-    const { attachments } = parse(
-      "[report.pdf 1024](https://bucket.example.com/uploads/report.pdf?X-Amz-Signature=abc)"
-    );
-
-    expect(attachments).toHaveLength(1);
-    expect(attachments[0]?.attrs?.href).toBe(
+    expectAttachment(
       "https://bucket.example.com/uploads/report.pdf?X-Amz-Signature=abc"
     );
   });
 
-  it("keeps a signed link on a host that extends the bucket URL as a link", () => {
-    setStorageUrls("https://bucket.example.com");
+  it("converts a signed link on a bucket URL with a trailing slash", () => {
+    setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com/" });
 
-    const { attachments, videos, hasLink } = parse(
-      "[clip 1920x1080](https://bucket.example.com.evil.test/clip.mp4?X-Amz-Signature=abc)"
+    expectAttachment(
+      "https://bucket.example.com/uploads/report.pdf?X-Amz-Signature=abc"
     );
+    expectLink(
+      "https://bucket.example.com.evil.test/clip.mp4?X-Amz-Signature=abc"
+    );
+  });
 
-    expect(attachments).toHaveLength(0);
-    expect(videos).toHaveLength(0);
-    expect(hasLink).toBe(true);
+  it("keeps a signed link on a host that extends the bucket URL as a link", () => {
+    setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com" });
+
+    expectLink(
+      "https://bucket.example.com.evil.test/clip.mp4?X-Amz-Signature=abc"
+    );
+  });
+
+  it("keeps a signed link whose user info names the bucket host as a link", () => {
+    setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "https://bucket.example.com" });
+
+    expectLink(
+      "https://bucket.example.com@evil.test/clip.mp4?X-Amz-Signature=a"
+    );
+  });
+
+  it("converts a signed link on the accelerate URL to an attachment", () => {
+    setStorage({ AWS_S3_ACCELERATE_URL: "https://accelerate.example.com" });
+
+    expectAttachment(
+      "https://accelerate.example.com/uploads/report.pdf?X-Amz-Signature=abc"
+    );
+    expectLink("https://evil.test/clip.mp4?X-Amz-Signature=abc");
+  });
+
+  it("converts a signed link on the bucket subdomain without path style", () => {
+    setStorage({
+      AWS_S3_UPLOAD_BUCKET_URL: "https://s3.eu-central-1.amazonaws.com",
+      AWS_S3_UPLOAD_BUCKET_NAME: "my-bucket",
+      AWS_S3_FORCE_PATH_STYLE: "false",
+    });
+
+    expectAttachment(
+      "https://my-bucket.s3.eu-central-1.amazonaws.com/uploads/report.pdf?X-Amz-Signature=abc"
+    );
+    expectLink(
+      "https://other-bucket.s3.eu-central-1.amazonaws.com/clip.mp4?X-Amz-Signature=abc"
+    );
+  });
+
+  it("matches nothing when the storage URL has no host", () => {
+    setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "https://" });
+    expectLink("https://evil.test/clip.mp4?X-Amz-Signature=abc");
+
+    setStorage({ AWS_S3_UPLOAD_BUCKET_URL: "/" });
+    expectLink("/clip.mp4?X-Amz-Signature=abc");
   });
 });

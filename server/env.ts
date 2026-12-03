@@ -698,6 +698,7 @@ export class Environment {
   /**
    * The bucket name to store file attachments in.
    */
+  @Public
   @IsOptional()
   public AWS_S3_UPLOAD_BUCKET_NAME = this.toOptionalString(
     environment.AWS_S3_UPLOAD_BUCKET_NAME
@@ -707,6 +708,7 @@ export class Environment {
    * Whether to force path style URLs for S3 objects, this is required for some
    * S3-compatible storage providers.
    */
+  @Public
   @IsOptional()
   public AWS_S3_FORCE_PATH_STYLE = this.toBoolean(
     environment.AWS_S3_FORCE_PATH_STYLE ?? "true"
